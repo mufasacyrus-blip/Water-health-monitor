@@ -1,0 +1,28 @@
+kind = "web"
+previewPath = "/"
+title = "Water Safety Command Center"
+description = "A regional water safety dashboard for specialists to review assistance requests, water-quality incidents, contamination spread, sensor readings, and predicted waterborne disease outbreak risk."
+version = "1.0.0"
+id = "artifacts/water-safety-command-center"
+router = "path"
+
+[[services]]
+name = "web"
+paths = [ "/" ]
+localPort = 23109
+
+[services.development]
+run = "pnpm --filter @workspace/water-safety-command-center run dev"
+
+[services.production]
+build = [ "pnpm", "--filter", "@workspace/water-safety-command-center", "run", "build" ]
+serve = "static"
+publicDir = "artifacts/water-safety-command-center/dist/public"
+
+[[services.production.rewrites]]
+from = "/*"
+to = "/index.html"
+
+[services.env]
+PORT = "23109"
+BASE_PATH = "/"

@@ -1,0 +1,293 @@
+openapi: 3.1.0
+info:
+  # Do not change the title, if the title changes, the import paths will be broken
+  title: Api
+  version: 0.1.0
+  description: API specification
+servers:
+  - url: /api
+    description: Base API path
+tags:
+  - name: health
+    description: Health operations
+  - name: water-safety
+    description: Regional water safety operations
+paths:
+  /healthz:
+    get:
+      operationId: healthCheck
+      tags: [health]
+      summary: Health check
+      description: Returns server health status
+      responses:
+        "200":
+          description: Healthy
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HealthStatus"
+  /water-safety/overview:
+    get:
+      operationId: getWaterSafetyOverview
+      tags: [water-safety]
+      summary: Get specialist overview
+      description: Returns the current specialist's region summary and today's priority counts.
+      responses:
+        "200":
+          description: Specialist overview
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WaterSafetyOverview"
+  /water-safety/notifications:
+    get:
+      operationId: getWaterSafetyNotifications
+      tags: [water-safety]
+      summary: List assistance requests
+      description: Returns assistance requests from households in the specialist's region.
+      responses:
+        "200":
+          description: Assistance requests
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/AssistanceRequest"
+  /water-safety/incidents:
+    get:
+      operationId: getWaterSafetyIncidents
+      tags: [water-safety]
+      summary: List water quality incidents
+      description: Returns recent water-quality findings in the specialist's region.
+      responses:
+        "200":
+          description: Water quality incidents
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/WaterIncident"
+  /water-safety/contamination:
+    get:
+      operationId: getWaterSafetyContamination
+      tags: [water-safety]
+      summary: Get contamination heat map
+      description: Returns contamination zones and geofenced spread alerts for the last month.
+      responses:
+        "200":
+          description: Contamination map
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ContaminationMap"
+  /water-safety/readings:
+    get:
+      operationId: getWaterSafetyReadings
+      tags: [water-safety]
+      summary: Get sensor fusion readings
+      description: Returns aggregated sensor readings from app users in the specialist's region.
+      responses:
+        "200":
+          description: Sensor readings
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/SensorReading"
+  /water-safety/prediction:
+    get:
+      operationId: getWaterSafetyPrediction
+      tags: [water-safety]
+      summary: Get outbreak prediction
+      description: Returns the forward-looking waterborne disease outbreak risk prediction.
+      responses:
+        "200":
+          description: Outbreak prediction
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OutbreakPrediction"
+components:
+  schemas:
+    HealthStatus:
+      type: object
+      properties:
+        status:
+          type: string
+      required:
+        - status
+    Region:
+      type: object
+      properties:
+        name:
+          type: string
+        country:
+          type: string
+        households:
+          type: number
+        coordinates:
+          type: array
+          items:
+            type: number
+      required: [name, country, households, coordinates]
+    WaterSafetyOverview:
+      type: object
+      properties:
+        region:
+          $ref: "#/components/schemas/Region"
+        specialist:
+          type: string
+        lastUpdated:
+          type: string
+        activeRequests:
+          type: number
+        openIncidents:
+          type: number
+        contaminationZones:
+          type: number
+        householdsReporting:
+          type: number
+      required: [region, specialist, lastUpdated, activeRequests, openIncidents, contaminationZones, householdsReporting]
+    AssistanceRequest:
+      type: object
+      properties:
+        id:
+          type: string
+        household:
+          type: string
+        location:
+          type: string
+        distanceKm:
+          type: number
+        requestedAt:
+          type: string
+        concern:
+          type: string
+        priority:
+          type: string
+          enum: [urgent, high, normal]
+        coordinates:
+          type: array
+          items:
+            type: number
+      required: [id, household, location, distanceKm, requestedAt, concern, priority, coordinates]
+    WaterIncident:
+      type: object
+      properties:
+        id:
+          type: string
+        location:
+          type: string
+        testedAt:
+          type: string
+        parameter:
+          type: string
+        reading:
+          type: string
+        threshold:
+          type: string
+        severity:
+          type: string
+          enum: [critical, warning, watch]
+        summary:
+          type: string
+      required: [id, location, testedAt, parameter, reading, threshold, severity, summary]
+    ContaminationZone:
+      type: object
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        level:
+          type: number
+        samples:
+          type: number
+        coordinates:
+          type: array
+          items:
+            type: array
+            items:
+              type: number
+      required: [id, name, level, samples, coordinates]
+    GeofenceAlert:
+      type: object
+      properties:
+        id:
+          type: string
+        message:
+          type: string
+        targetRegion:
+          type: string
+        distanceKm:
+          type: number
+        createdAt:
+          type: string
+        severity:
+          type: string
+          enum: [critical, warning]
+      required: [id, message, targetRegion, distanceKm, createdAt, severity]
+    ContaminationMap:
+      type: object
+      properties:
+        periodLabel:
+          type: string
+        center:
+          type: array
+          items:
+            type: number
+        zones:
+          type: array
+          items:
+            $ref: "#/components/schemas/ContaminationZone"
+        alerts:
+          type: array
+          items:
+            $ref: "#/components/schemas/GeofenceAlert"
+      required: [periodLabel, center, zones, alerts]
+    SensorReading:
+      type: object
+      properties:
+        parameter:
+          type: string
+        value:
+          type: number
+        unit:
+          type: string
+        status:
+          type: string
+          enum: [normal, elevated, low]
+        target:
+          type: string
+        sampleCount:
+          type: number
+        trend:
+          type: number
+      required: [parameter, value, unit, status, target, sampleCount, trend]
+    OutbreakPrediction:
+      type: object
+      properties:
+        riskPercent:
+          type: number
+        riskLabel:
+          type: string
+          enum: [low, moderate, high, critical]
+        disease:
+          type: string
+        expectedWindow:
+          type: string
+        horizonDays:
+          type: number
+        confidence:
+          type: number
+        drivers:
+          type: array
+          items:
+            type: string
+        modelUpdatedAt:
+          type: string
+      required: [riskPercent, riskLabel, disease, expectedWindow, horizonDays, confidence, drivers, modelUpdatedAt]
+
