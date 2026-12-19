@@ -1,0 +1,722 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Water Safety Command Center — Specialist &amp; Government</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@sgratzl/chartjs-chart-boxplot@4.4.4/build/index.umd.min.js"></script>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script src="https://unpkg.com/leaflet.heat@0.2.0/dist/leaflet-heat.js"></script>
+</head>
+<body class="bg-slate-950 text-slate-100 min-h-screen font-sans antialiased">
+  <div class="max-w-7xl mx-auto px-5 py-7 space-y-6">
+    <!-- Top Header & Phase Switcher -->
+    <header class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4 border-b border-slate-800 pb-5">
+      <div>
+        <div class="flex items-center gap-2">
+          <span class="h-2.5 w-2.5 rounded-full bg-emerald-400 animate-pulse"></span>
+          <span class="text-xs font-semibold uppercase tracking-wider text-emerald-400">Public Command Center · Local Persistence</span>
+        </div>
+        <h1 class="text-3xl font-bold tracking-tight mt-1">Water Safety Command Center</h1>
+        <p class="text-slate-400 text-sm mt-1" id="context-subtitle"></p>
+      </div>
+
+      <div class="flex flex-wrap items-center gap-2">
+        <div class="inline-flex rounded-lg bg-slate-900 border border-slate-700 p-1 text-xs">
+          <button id="tab-specialist" onclick="setPhase('specialist')" class="px-3 py-1.5 rounded-md font-medium bg-sky-600 text-white">Phase 1: Specialist</button>
+          <button id="tab-government" onclick="setPhase('government')" class="px-3 py-1.5 rounded-md font-medium text-slate-300 hover:text-white">Phase 2: Government</button>
+        </div>
+        <button onclick="exportJSON()" class="px-3 py-2 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-700 text-xs">Export JSON</button>
+        <button onclick="exportCSV()" class="px-3 py-2 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-700 text-xs">Export CSV</button>
+        <button onclick="resetAll()" class="px-3 py-2 rounded-lg bg-rose-950/60 hover:bg-rose-900/60 border border-rose-800/60 text-rose-200 text-xs">Reset</button>
+      </div>
+    </header>
+
+    <!-- PHASE 1: SPECIALIST VIEW -->
+    <main id="phase-specialist" class="space-y-6">
+      <section class="grid grid-cols-2 lg:grid-cols-4 gap-4" id="kpi-grid"></section>
+
+      <section class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+        <div class="lg:col-span-2 bg-slate-900/80 border border-slate-800 rounded-xl p-6">
+          <div class="flex items-center justify-between mb-4">
+            <h2 class="text-lg font-semibold">Water Quality Sensor Readings</h2>
+            <span class="text-xs text-slate-400" id="overview-updated"></span>
+          </div>
+          <div class="overflow-x-auto">
+            <table class="w-full text-left text-sm">
+              <thead>
+                <tr class="border-b border-slate-800 text-slate-400 text-xs uppercase">
+                  <th class="pb-3 font-medium">Parameter</th>
+                  <th class="pb-3 font-medium">Reading</th>
+                  <th class="pb-3 font-medium">Target</th>
+                  <th class="pb-3 font-medium">Trend</th>
+                  <th class="pb-3 font-medium">Status</th>
+                </tr>
+              </thead>
+              <tbody class="divide-y divide-slate-800/70" id="sensors-tbody"></tbody>
+            </table>
+          </div>
+          <form onsubmit="addSensorReading(event)" class="mt-5 pt-4 border-t border-slate-800 grid grid-cols-2 sm:grid-cols-5 gap-2 text-xs">
+            <input required name="parameter" placeholder="Parameter (e.g. pH)" class="bg-slate-950 border border-slate-700 rounded-lg px-3 py-2" />
+            <input required type="number" step="any" name="value" placeholder="Value" class="bg-slate-950 border border-slate-700 rounded-lg px-3 py-2" />
+            <input required name="unit" placeholder="Unit (NTU)" class="bg-slate-950 border border-slate-700 rounded-lg px-3 py-2" />
+            <select name="status" class="bg-slate-950 border border-slate-700 rounded-lg px-3 py-2">
+              <option value="normal">normal</option>
+              <option value="elevated">elevated</option>
+              <option value="low">low</option>
+            </select>
+            <button type="submit" class="bg-sky-600 hover:bg-sky-500 text-white font-medium rounded-lg px-3 py-2">Log Reading</button>
+          </form>
+        </div>
+
+        <div class="bg-slate-900/80 border border-slate-800 rounded-xl p-6 flex flex-col justify-between" id="prediction-card"></div>
+      </section>
+
+      <section class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        <div class="bg-slate-900/80 border border-slate-800 rounded-xl p-6">
+          <div class="flex items-center justify-between mb-3">
+            <h2 class="text-lg font-semibold">Contamination Zones &amp; Geofences</h2>
+            <span class="text-xs text-slate-400" id="map-period"></span>
+          </div>
+          <div class="space-y-3" id="zones-list"></div>
+        </div>
+
+        <div class="bg-slate-900/80 border border-slate-800 rounded-xl p-6">
+          <h2 class="text-lg font-semibold mb-3">Geofence Alerts</h2>
+          <div class="space-y-3" id="alerts-list"></div>
+        </div>
+      </section>
+
+      <section class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        <div class="bg-slate-900/80 border border-slate-800 rounded-xl p-6">
+          <div class="flex items-center justify-between mb-3">
+            <h2 class="text-lg font-semibold">Water Incidents</h2>
+            <select id="incident-filter" onchange="renderSpecialist()" class="bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1 text-xs">
+              <option value="all">All severities</option>
+              <option value="critical">critical</option>
+              <option value="warning">warning</option>
+              <option value="watch">watch</option>
+            </select>
+          </div>
+          <div class="space-y-3" id="incidents-list"></div>
+          <form onsubmit="addIncident(event)" class="mt-4 pt-4 border-t border-slate-800 grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
+            <input required name="location" placeholder="Location (e.g. Zone B Borehole #4)" class="bg-slate-950 border border-slate-700 rounded-lg px-3 py-2" />
+            <input required name="parameter" placeholder="Parameter (e.g. Turbidity)" class="bg-slate-950 border border-slate-700 rounded-lg px-3 py-2" />
+            <input required name="reading" placeholder="Reading (e.g. 6.8 NTU)" class="bg-slate-950 border border-slate-700 rounded-lg px-3 py-2" />
+            <select name="severity" class="bg-slate-950 border border-slate-700 rounded-lg px-3 py-2">
+              <option value="watch">watch</option>
+              <option value="warning">warning</option>
+              <option value="critical">critical</option>
+            </select>
+            <input required name="summary" placeholder="Summary / advisory" class="sm:col-span-2 bg-slate-950 border border-slate-700 rounded-lg px-3 py-2" />
+            <button type="submit" class="sm:col-span-2 bg-amber-600 hover:bg-amber-500 text-slate-950 font-semibold rounded-lg py-2">File Incident</button>
+          </form>
+        </div>
+
+        <div class="bg-slate-900/80 border border-slate-800 rounded-xl p-6">
+          <div class="flex items-center justify-between mb-3">
+            <h2 class="text-lg font-semibold">Household Assistance Requests</h2>
+            <select id="request-filter" onchange="renderSpecialist()" class="bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1 text-xs">
+              <option value="all">All priorities</option>
+              <option value="urgent">urgent</option>
+              <option value="high">high</option>
+              <option value="normal">normal</option>
+            </select>
+          </div>
+          <div class="space-y-3" id="requests-list"></div>
+          <form onsubmit="addRequest(event)" class="mt-4 pt-4 border-t border-slate-800 grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
+            <input required name="household" placeholder="Household name" class="bg-slate-950 border border-slate-700 rounded-lg px-3 py-2" />
+            <input required name="location" placeholder="Location" class="bg-slate-950 border border-slate-700 rounded-lg px-3 py-2" />
+            <input required name="concern" placeholder="Concern (e.g. Boil-water kit needed)" class="bg-slate-950 border border-slate-700 rounded-lg px-3 py-2" />
+            <select name="priority" class="bg-slate-950 border border-slate-700 rounded-lg px-3 py-2">
+              <option value="normal">normal</option>
+              <option value="high">high</option>
+              <option value="urgent">urgent</option>
+            </select>
+            <button type="submit" class="sm:col-span-2 bg-emerald-600 hover:bg-emerald-500 text-slate-950 font-semibold rounded-lg py-2">Add Assistance Request</button>
+          </form>
+        </div>
+      </section>
+    </main>
+
+    <!-- PHASE 2: GOVERNMENT PHASE -->
+    <main id="phase-government" class="space-y-6 hidden">
+      <!-- Country Search & Routing -->
+      <section class="bg-slate-900/80 border border-slate-800 rounded-xl p-5 flex flex-col md:flex-row md:items-center md:justify-between gap-4">
+        <div>
+          <h2 class="text-lg font-semibold">National Surveillance Portal</h2>
+          <p class="text-xs text-slate-400">Search and route to a country to inspect national alerts, heatmap, results, and 12-month statistics.</p>
+        </div>
+        <form onsubmit="routeToCountry(event)" class="flex flex-wrap items-center gap-2">
+          <input id="country-search" list="country-options" placeholder="Search country (e.g. Kenya, Nigeria, India)" class="bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm w-64" />
+          <datalist id="country-options">
+            <option value="Kenya"></option>
+            <option value="Uganda"></option>
+            <option value="Tanzania"></option>
+            <option value="Nigeria"></option>
+            <option value="India"></option>
+          </datalist>
+          <button type="submit" class="px-4 py-2 rounded-lg bg-sky-600 hover:bg-sky-500 text-sm font-medium">Go to Country</button>
+        </form>
+      </section>
+
+      <!-- National Summary Cards (Contamination, Serious Cases, 1-Yr Outbreak Status) -->
+      <section class="grid grid-cols-1 md:grid-cols-4 gap-4" id="gov-kpi-grid"></section>
+
+      <!-- Alert Notifications & Major Water Issues -->
+      <section class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+        <div class="lg:col-span-2 bg-slate-900/80 border border-slate-800 rounded-xl p-6">
+          <h2 class="text-lg font-semibold mb-3">National Alert Notifications &amp; Risk Readings</h2>
+          <div class="space-y-3" id="gov-alerts"></div>
+        </div>
+        <div class="bg-slate-900/80 border border-slate-800 rounded-xl p-6">
+          <h2 class="text-lg font-semibold mb-3">Major Water Problems Reported</h2>
+          <div class="space-y-3" id="gov-problems"></div>
+        </div>
+      </section>
+
+      <!-- National Heatmap + Results Summary (Specialist-style) -->
+      <section class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+        <div class="lg:col-span-2 bg-slate-900/80 border border-slate-800 rounded-xl p-6">
+          <div class="flex items-center justify-between mb-3">
+            <h2 class="text-lg font-semibold">National Contamination Heatmap</h2>
+            <span class="text-xs text-slate-400" id="gov-map-caption"></span>
+          </div>
+          <div id="gov-map" class="h-80 w-full rounded-lg border border-slate-800 overflow-hidden bg-slate-950"></div>
+          <canvas id="gov-heatmap-fallback" width="800" height="320" class="hidden w-full h-80 rounded-lg border border-slate-800"></canvas>
+        </div>
+
+        <div class="bg-slate-900/80 border border-slate-800 rounded-xl p-6">
+          <h2 class="text-lg font-semibold mb-3">National Results &amp; 1-Year Outbreak Log</h2>
+          <div id="gov-results" class="space-y-3 text-sm"></div>
+        </div>
+      </section>
+
+      <!-- 12-Month Readings & Statistics Graphs -->
+      <section class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+        <div class="bg-slate-900/80 border border-slate-800 rounded-xl p-5">
+          <h3 class="text-sm font-semibold text-white mb-1">Multi-Axis Line Chart</h3>
+          <p class="text-xs text-slate-400 mb-3">Turbidity (NTU) vs. pH across 12 months</p>
+          <canvas id="chart-multi-axis" height="230"></canvas>
+        </div>
+        <div class="bg-slate-900/80 border border-slate-800 rounded-xl p-5">
+          <h3 class="text-sm font-semibold text-white mb-1">Multi-Series Line Chart</h3>
+          <p class="text-xs text-slate-400 mb-3">Regional contamination index (past 1 year)</p>
+          <canvas id="chart-multi-series" height="230"></canvas>
+        </div>
+        <div class="bg-slate-900/80 border border-slate-800 rounded-xl p-5">
+          <h3 class="text-sm font-semibold text-white mb-1">Box &amp; Whisker Plot</h3>
+          <p class="text-xs text-slate-400 mb-3">Distribution of national readings</p>
+          <canvas id="chart-boxplot" height="230"></canvas>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <script>
+    const STORAGE_KEY = "water_safety_command_center_v2";
+    const MONTHS = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
+
+    const COUNTRIES = {
+      Kenya: {
+        center: [-0.0236, 37.9062],
+        zoom: 6,
+        contaminationLevel: "Elevated (64/100)",
+        seriousCases12m: 412,
+        outbreakPastYear: true,
+        outbreakSummary: "Cholera & AWD clusters reported in 3 counties (May–Aug); containment active.",
+        majorProblems: [
+          { issue: "High Turbidity", detail: "Runoff spikes in Rift Valley & coastal catchments (up to 14.2 NTU)." },
+          { issue: "pH Fluctuations", detail: "Acidic/alkaline shifts (6.1–8.9) near agricultural discharge." },
+          { issue: "E. coli / Chlorine Gaps", detail: "Residual chlorine below 0.2 mg/L in peri-urban kiosks." }
+        ],
+        alerts: [
+          { region: "Nakuru / Njoro Basin", severity: "critical", reading: "Turbidity 12.8 NTU · pH 6.2", note: "Boil-water notice issued for 18 wards." },
+          { region: "Kisumu Lakeshore", severity: "warning", reading: "E. coli 6 CFU/100mL", note: "Chlorination booster dispatched." },
+          { region: "Mombasa Supply Corridor", severity: "watch", reading: "Free Chlorine 0.16 mg/L", note: "Monitoring scheduled within 24h." }
+        ],
+        heatPoints: [
+          [-0.3333, 35.95, 0.95], [-0.0917, 34.768, 0.8], [-4.0435, 39.6682, 0.65],
+          [-1.2921, 36.8219, 0.55], [0.5143, 35.2698, 0.7]
+        ],
+        turbidity12m: [4.1,4.6,6.2,9.8,12.4,11.1,8.7,7.9,6.5,5.8,7.4,6.8],
+        ph12m: [7.3,7.2,7.0,6.7,6.3,6.4,6.8,7.0,7.1,7.2,6.9,7.2],
+        seriesA: [38,42,51,66,78,74,69,65,58,54,63,64],
+        seriesB: [30,33,40,52,61,59,55,50,46,44,49,48],
+        boxplot: {
+          labels: ["Turbidity", "pH x10", "Chlorine x100"],
+          data: [
+            [2.1, 4.5, 6.8, 9.4, 14.2],
+            [61, 67, 72, 78, 88],
+            [12, 24, 38, 52, 75]
+          ]
+        }
+      },
+      Uganda: {
+        center: [1.3733, 32.2903],
+        zoom: 6,
+        contaminationLevel: "Moderate (52/100)",
+        seriousCases12m: 268,
+        outbreakPastYear: true,
+        outbreakSummary: "Localized typhoid & diarrheal alerts in eastern districts; vaccination completed.",
+        majorProblems: [
+          { issue: "High Turbidity", detail: "Wetland siltation raising readings above 8 NTU." },
+          { issue: "pH Imbalance", detail: "Seasonal pH drops near informal boreholes." }
+        ],
+        alerts: [
+          { region: "Wakiso / Kampala Basin", severity: "warning", reading: "Turbidity 8.4 NTU · pH 6.5", note: "Sampling expanded to 25 tanks." },
+          { region: "Mbale Catchment", severity: "critical", reading: "E. coli 9 CFU/100mL", note: "Emergency water tankers routed." }
+        ],
+        heatPoints: [[0.3476, 32.5825, 0.85], [1.0647, 34.1797, 0.9], [0.6002, 30.65, 0.5]],
+        turbidity12m: [3.8,4.0,5.1,7.5,8.9,7.6,6.4,5.9,5.2,4.8,5.5,5.0],
+        ph12m: [7.4,7.3,7.1,6.8,6.6,6.7,7.0,7.1,7.2,7.2,7.0,7.1],
+        seriesA: [35,38,44,55,62,58,52,49,46,43,48,52],
+        seriesB: [28,30,35,42,49,47,44,41,39,37,40,42],
+        boxplot: {
+          labels: ["Turbidity", "pH x10", "Chlorine x100"],
+          data: [[1.8, 3.9, 5.2, 7.8, 10.6], [63, 68, 71, 76, 84], [15, 28, 41, 55, 72]]
+        }
+      },
+      Nigeria: {
+        center: [9.082, 8.6753],
+        zoom: 5,
+        contaminationLevel: "High (73/100)",
+        seriousCases12m: 930,
+        outbreakPastYear: true,
+        outbreakSummary: "Multi-state cholera advisory reported in past 12 months; rapid response active.",
+        majorProblems: [
+          { issue: "High Turbidity", detail: "Flood-driven sediment in riverine intakes." },
+          { issue: "pH & Salinity", detail: "Elevated pH and TDS in coastal aquifers." }
+        ],
+        alerts: [
+          { region: "Lagos Lagoon Belt", severity: "critical", reading: "Turbidity 16.1 NTU · pH 8.7", note: "Public advisory & treatment audit." },
+          { region: "Benue Floodplain", severity: "warning", reading: "E. coli 11 CFU/100mL", note: "Mobile labs deployed." }
+        ],
+        heatPoints: [[6.5244, 3.3792, 0.95], [7.7322, 8.5391, 0.85], [9.0765, 7.3986, 0.6]],
+        turbidity12m: [5.5,6.0,8.2,11.4,14.8,16.1,13.5,11.2,9.6,8.0,7.1,6.6],
+        ph12m: [7.6,7.7,7.9,8.2,8.5,8.7,8.4,8.1,7.9,7.8,7.7,7.6],
+        seriesA: [50,54,63,74,84,88,81,76,71,67,70,73],
+        seriesB: [42,45,52,60,68,72,66,62,58,55,57,59],
+        boxplot: {
+          labels: ["Turbidity", "pH x10", "Chlorine x100"],
+          data: [[3.2, 6.4, 9.8, 13.9, 19.0], [66, 73, 79, 85, 92], [8, 19, 31, 44, 62]]
+        }
+      },
+      India: {
+        center: [20.5937, 78.9629],
+        zoom: 5,
+        contaminationLevel: "Moderate (58/100)",
+        seriousCases12m: 1420,
+        outbreakPastYear: false,
+        outbreakSummary: "No declared nationwide outbreak in the past 1 year; localized monsoon advisories only.",
+        majorProblems: [
+          { issue: "High Turbidity", detail: "Monsoon runoff in Himalayan & Ganga tributaries." },
+          { issue: "pH Variance", detail: "Alkaline pockets in arid irrigation belts." }
+        ],
+        alerts: [
+          { region: "Upper Ganga Basin", severity: "warning", reading: "Turbidity 9.2 NTU · pH 8.3", note: "Upstream filtration check underway." },
+          { region: "Godavari Delta", severity: "watch", reading: "Free Chlorine 0.21 mg/L", note: "Routine telemetry active." }
+        ],
+        heatPoints: [[25.3176, 82.9739, 0.85], [19.076, 72.8777, 0.7], [13.0827, 80.2707, 0.6]],
+        turbidity12m: [3.2,3.5,4.9,6.2,8.1,10.4,11.8,9.6,6.8,4.7,3.9,3.5],
+        ph12m: [7.5,7.6,7.8,8.0,8.2,8.4,8.3,8.1,7.9,7.7,7.6,7.5],
+        seriesA: [40,42,49,57,66,74,77,69,59,51,46,44],
+        seriesB: [34,36,41,47,53,58,60,55,48,43,39,37],
+        boxplot: {
+          labels: ["Turbidity", "pH x10", "Chlorine x100"],
+          data: [[1.5, 3.6, 5.9, 9.5, 13.8], [68, 73, 77, 82, 89], [18, 30, 44, 58, 76]]
+        }
+      }
+    };
+
+    const DEFAULT_STATE = {
+      phase: "specialist",
+      selectedCountry: "Kenya",
+      overview: {
+        region: { name: "Njoro", country: "Kenya", households: 148, coordinates: [-0.3333, 35.95] },
+        specialist: "Dr. A. Kamau",
+        lastUpdated: new Date().toISOString(),
+        householdsReporting: 148
+      },
+      sensors: [
+        { parameter: "pH Level", value: 7.2, unit: "pH", status: "normal", target: "6.5 - 8.5", trend: 0.1 },
+        { parameter: "Turbidity", value: 6.8, unit: "NTU", status: "elevated", target: "less than 5.0 NTU", trend: 1.9 },
+        { parameter: "Free Chlorine", value: 0.4, unit: "mg/L", status: "normal", target: "0.2 - 0.5 mg/L", trend: -0.1 },
+        { parameter: "E. coli", value: 0, unit: "CFU/100mL", status: "normal", target: "0 CFU/100mL", trend: 0 }
+      ],
+      prediction: {
+        riskPercent: 28, riskLabel: "moderate", disease: "Acute Watery Diarrhea",
+        expectedWindow: "7-14 days", horizonDays: 14, confidence: 0.78,
+        drivers: ["Elevated turbidity in Zone B", "Recent runoff after rainfall", "2 active geofence alerts"]
+      },
+      contaminationMap: {
+        periodLabel: "Last 7 days",
+        center: [-0.3333, 35.95],
+        zones: [
+          { id: "Z-1", name: "Zone B Borehole Catchment", level: 74, samples: 19 },
+          { id: "Z-2", name: "Sector 3 Distribution Main", level: 41, samples: 12 }
+        ],
+        alerts: [
+          { id: "A-1", message: "Turbidity exceeded 5.0 NTU near Borehole #4.", targetRegion: "Zone B", distanceKm: 1.4, createdAt: "2h ago", severity: "critical" },
+          { id: "A-2", message: "Pressure fluctuation along feeder line.", targetRegion: "Sector 3", distanceKm: 2.8, createdAt: "5h ago", severity: "warning" }
+        ]
+      },
+      incidents: [
+        { id: "INC-101", location: "Zone B - Borehole #4", parameter: "Turbidity", reading: "6.8 NTU", threshold: "less than 5.0 NTU", severity: "critical", summary: "Boil-water advisory recommended." },
+        { id: "INC-102", location: "Sector 3 - Main Line", parameter: "Pressure", reading: "1.4 bar", threshold: "1.8 - 3.5 bar", severity: "warning", summary: "Minor pressure drop across 14 households." }
+      ],
+      requests: [
+        { id: "REQ-201", household: "Mwangi Family", location: "Zone B", distanceKm: 1.1, concern: "Needs chlorine tablets & test strip", priority: "urgent" },
+        { id: "REQ-202", household: "Otieno Compound", location: "Sector 3", distanceKm: 2.6, concern: "Tap water discolored after rain", priority: "high" }
+      ]
+    };
+
+    let state = loadState();
+    let leafletMap = null;
+    let heatLayer = null;
+    let charts = {};
+
+    function loadState() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        return raw ? { ...structuredClone(DEFAULT_STATE), ...JSON.parse(raw) } : structuredClone(DEFAULT_STATE);
+      } catch {
+        return structuredClone(DEFAULT_STATE);
+      }
+    }
+
+    function saveState() {
+      state.overview.lastUpdated = new Date().toISOString();
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      render();
+    }
+
+    function badge(text, tone) {
+      const map = {
+        critical: "bg-rose-500/15 text-rose-300 border-rose-500/30",
+        urgent: "bg-rose-500/15 text-rose-300 border-rose-500/30",
+        elevated: "bg-amber-500/15 text-amber-300 border-amber-500/30",
+        warning: "bg-amber-500/15 text-amber-300 border-amber-500/30",
+        high: "bg-amber-500/15 text-amber-300 border-amber-500/30",
+        watch: "bg-sky-500/15 text-sky-300 border-sky-500/30",
+        low: "bg-sky-500/15 text-sky-300 border-sky-500/30",
+        normal: "bg-emerald-500/15 text-emerald-300 border-emerald-500/30"
+      };
+      return `<span class="px-2 py-0.5 rounded-full text-xs border ${map[tone] || map.normal}">${text}</span>`;
+    }
+
+    function setPhase(phase) {
+      state.phase = phase;
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      render();
+    }
+
+    function routeToCountry(e) {
+      e.preventDefault();
+      const raw = document.getElementById("country-search").value.trim();
+      if (!raw) return;
+      const match = Object.keys(COUNTRIES).find(k => k.toLowerCase() === raw.toLowerCase());
+      if (match) {
+        state.selectedCountry = match;
+      } else {
+        const base = COUNTRIES.Kenya;
+        COUNTRIES[raw] = { ...base, outbreakSummary: `Custom public feed initialized for ${raw} (demo baseline).` };
+        state.selectedCountry = raw;
+      }
+      saveState();
+    }
+
+    function render() {
+      const isGov = state.phase === "government";
+      document.getElementById("phase-specialist").classList.toggle("hidden", isGov);
+      document.getElementById("phase-government").classList.toggle("hidden", !isGov);
+      document.getElementById("tab-specialist").className = `px-3 py-1.5 rounded-md font-medium ${!isGov ? "bg-sky-600 text-white" : "text-slate-300 hover:text-white"}`;
+      document.getElementById("tab-government").className = `px-3 py-1.5 rounded-md font-medium ${isGov ? "bg-sky-600 text-white" : "text-slate-300 hover:text-white"}`;
+
+      document.getElementById("context-subtitle").textContent = isGov
+        ? `National View: ${state.selectedCountry} · Publicly accessible dashboard`
+        : `Region: ${state.overview.region.name}, ${state.overview.region.country} · Specialist: ${state.overview.specialist}`;
+
+      if (isGov) renderGovernment();
+      else renderSpecialist();
+    }
+
+    function renderSpecialist() {
+      const { overview, sensors, prediction, contaminationMap, incidents, requests } = state;
+      document.getElementById("overview-updated").textContent = `Updated ${new Date(overview.lastUpdated).toLocaleTimeString()}`;
+      document.getElementById("kpi-grid").innerHTML = [
+        ["Active Requests", requests.length, "Household support queue"],
+        ["Open Incidents", incidents.length, "Active advisories"],
+        ["Contamination Zones", contaminationMap.zones.length, contaminationMap.periodLabel],
+        ["Households Reporting", overview.householdsReporting, `${overview.region.households} registered`]
+      ].map(([l, v, s]) => `
+        <div class="bg-slate-900/80 border border-slate-800 rounded-xl p-5">
+          <p class="text-xs uppercase tracking-wide text-slate-400">${l}</p>
+          <p class="text-3xl font-bold text-white mt-2">${v}</p>
+          <p class="text-xs text-slate-400 mt-1">${s}</p>
+        </div>
+      `).join("");
+
+      document.getElementById("sensors-tbody").innerHTML = sensors.map(s => `
+        <tr>
+          <td class="py-3 font-medium text-slate-200">${s.parameter}</td>
+          <td class="py-3">${s.value} ${s.unit}</td>
+          <td class="py-3 text-slate-400">${s.target}</td>
+          <td class="py-3">${s.trend >= 0 ? "+" : ""}${s.trend}</td>
+          <td class="py-3">${badge(s.status, s.status)}</td>
+        </tr>
+      `).join("");
+
+      document.getElementById("prediction-card").innerHTML = `
+        <div>
+          <h2 class="text-lg font-semibold">Outbreak Prediction</h2>
+          <p class="text-xs text-slate-400 mt-1">${prediction.disease} · ${prediction.horizonDays}-day horizon</p>
+          <div class="mt-5 flex items-baseline gap-2">
+            <span class="text-5xl font-bold text-amber-400">${prediction.riskPercent}%</span>
+            ${badge(prediction.riskLabel, prediction.riskLabel === "moderate" ? "warning" : prediction.riskLabel)}
+          </div>
+          <ul class="mt-4 space-y-1.5 text-sm text-slate-300 list-disc list-inside">
+            ${prediction.drivers.map(d => `<li>${d}</li>`).join("")}
+          </ul>
+        </div>
+        <button onclick="recomputeRisk()" class="mt-6 w-full py-2.5 px-4 rounded-lg bg-sky-600 hover:bg-sky-500 text-sm font-medium">Recompute From Live Data</button>
+      `;
+
+      document.getElementById("map-period").textContent = contaminationMap.periodLabel;
+      document.getElementById("zones-list").innerHTML = contaminationMap.zones.map(z => `
+        <div class="border border-slate-800 bg-slate-950/70 rounded-lg p-3.5">
+          <div class="flex justify-between"><span class="font-medium">${z.name}</span><span class="text-xs text-amber-300">Risk ${z.level}/100</span></div>
+          <div class="w-full bg-slate-800 h-2 rounded-full mt-2 overflow-hidden"><div class="bg-amber-400 h-full" style="width:${Math.min(100, z.level)}%"></div></div>
+          <p class="text-xs text-slate-400 mt-1.5">${z.samples} samples</p>
+        </div>
+      `).join("");
+
+      document.getElementById("alerts-list").innerHTML = contaminationMap.alerts.map(a => `
+        <div class="border border-slate-800 bg-slate-950/70 rounded-lg p-3.5">
+          <div class="flex justify-between"><span class="font-medium">${a.targetRegion} (${a.distanceKm} km)</span>${badge(a.severity, a.severity)}</div>
+          <p class="text-sm text-slate-300 mt-1.5">${a.message}</p>
+        </div>
+      `).join("");
+
+      const incFilter = document.getElementById("incident-filter").value;
+      document.getElementById("incidents-list").innerHTML = incidents.filter(i => incFilter === "all" || i.severity === incFilter).map(i => `
+        <div class="border border-slate-800 bg-slate-950/70 rounded-lg p-3.5">
+          <div class="flex justify-between items-start gap-2">
+            <div><p class="font-medium">${i.location}</p><p class="text-xs text-slate-400">${i.parameter}: ${i.reading}</p></div>
+            <div class="flex items-center gap-2">${badge(i.severity, i.severity)}<button onclick="resolveIncident('${i.id}')" class="text-xs text-emerald-400 hover:underline">Resolve</button></div>
+          </div>
+          <p class="text-sm text-slate-300 mt-1.5">${i.summary}</p>
+        </div>
+      `).join("") || `<p class="text-sm text-slate-500">No incidents match.</p>`;
+
+      const reqFilter = document.getElementById("request-filter").value;
+      document.getElementById("requests-list").innerHTML = requests.filter(r => reqFilter === "all" || r.priority === reqFilter).map(r => `
+        <div class="border border-slate-800 bg-slate-950/70 rounded-lg p-3.5">
+          <div class="flex justify-between items-start gap-2">
+            <div><p class="font-medium">${r.household} · <span class="text-slate-400 font-normal">${r.location}</span></p><p class="text-sm text-slate-300 mt-1">${r.concern}</p></div>
+            <div class="flex items-center gap-2">${badge(r.priority, r.priority)}<button onclick="resolveRequest('${r.id}')" class="text-xs text-emerald-400 hover:underline">Dispatch</button></div>
+          </div>
+        </div>
+      `).join("") || `<p class="text-sm text-slate-500">No requests match.</p>`;
+    }
+
+    function renderGovernment() {
+      const c = COUNTRIES[state.selectedCountry] || COUNTRIES.Kenya;
+      document.getElementById("country-search").value = state.selectedCountry;
+
+      document.getElementById("gov-kpi-grid").innerHTML = [
+        ["Country", state.selectedCountry, "Routed national feed"],
+        ["Contamination Summary", c.contaminationLevel, "Aggregated sensor readings"],
+        ["Serious Cases (12m)", c.seriousCases12m, "Reported contamination cases"],
+        ["Past-Year Outbreaks", c.outbreakPastYear ? "YES — Reported" : "NO — None logged", c.outbreakSummary]
+      ].map(([l, v, s]) => `
+        <div class="bg-slate-900/80 border border-slate-800 rounded-xl p-5">
+          <p class="text-xs uppercase tracking-wide text-slate-400">${l}</p>
+          <p class="text-2xl font-bold text-white mt-2">${v}</p>
+          <p class="text-xs text-slate-400 mt-1.5">${s}</p>
+        </div>
+      `).join("");
+
+      document.getElementById("gov-alerts").innerHTML = c.alerts.map(a => `
+        <div class="border border-slate-800 bg-slate-950/70 rounded-lg p-3.5">
+          <div class="flex justify-between"><span class="font-medium">${a.region}</span>${badge(a.severity, a.severity)}</div>
+          <p class="text-xs text-amber-300 mt-1">${a.reading}</p>
+          <p class="text-sm text-slate-300 mt-1">${a.note}</p>
+        </div>
+      `).join("");
+
+      document.getElementById("gov-problems").innerHTML = c.majorProblems.map(p => `
+        <div class="border border-slate-800 bg-slate-950/70 rounded-lg p-3.5">
+          <p class="font-medium text-amber-300">${p.issue}</p>
+          <p class="text-sm text-slate-300 mt-1">${p.detail}</p>
+        </div>
+      `).join("");
+
+      document.getElementById("gov-map-caption").textContent = `${c.heatPoints.length} weighted hotspots`;
+      renderGovHeatmap(c);
+
+      document.getElementById("gov-results").innerHTML = `
+        <div class="border border-slate-800 bg-slate-950/70 rounded-lg p-3.5">
+          <p class="text-xs text-slate-400 uppercase">12-Month Epidemiological Status</p>
+          <p class="mt-1 text-slate-200">${c.outbreakSummary}</p>
+        </div>
+        <div class="border border-slate-800 bg-slate-950/70 rounded-lg p-3.5">
+          <p class="text-xs text-slate-400 uppercase">Specialist Queue Mirror</p>
+          <p class="mt-1 text-slate-200">${state.incidents.length} open incidents · ${state.requests.length} assistance requests</p>
+        </div>
+      `;
+
+      renderGovCharts(c);
+    }
+
+    function renderGovHeatmap(c) {
+      const mapEl = document.getElementById("gov-map");
+      const fallback = document.getElementById("gov-heatmap-fallback");
+      if (typeof L !== "undefined" && typeof L.heatLayer === "function") {
+        mapEl.classList.remove("hidden");
+        fallback.classList.add("hidden");
+        if (!leafletMap) {
+          leafletMap = L.map("gov-map").setView(c.center, c.zoom);
+          L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", { attribution: "© OpenStreetMap" }).addTo(leafletMap);
+        } else {
+          leafletMap.setView(c.center, c.zoom);
+        }
+        if (heatLayer) leafletMap.removeLayer(heatLayer);
+        heatLayer = L.heatLayer(c.heatPoints, { radius: 32, blur: 22, maxZoom: 9 }).addTo(leafletMap);
+        setTimeout(() => leafletMap.invalidateSize(), 100);
+      } else {
+        mapEl.classList.add("hidden");
+        fallback.classList.remove("hidden");
+        const ctx = fallback.getContext("2d");
+        ctx.clearRect(0, 0, fallback.width, fallback.height);
+        ctx.fillStyle = "#020617";
+        ctx.fillRect(0, 0, fallback.width, fallback.height);
+        c.heatPoints.forEach(([lat, lng, intensity], i) => {
+          const x = ((i + 1) / (c.heatPoints.length + 1)) * fallback.width;
+          const y = fallback.height / 2 + Math.sin(lat * 10 + lng) * 60;
+          const r = 45 + intensity * 55;
+          const grad = ctx.createRadialGradient(x, y, 4, x, y, r);
+          grad.addColorStop(0, `rgba(244, 63, 94, ${intensity})`);
+          grad.addColorStop(0.5, `rgba(245, 158, 11, ${intensity * 0.55})`);
+          grad.addColorStop(1, "rgba(2, 6, 23, 0)");
+          ctx.fillStyle = grad;
+          ctx.beginPath();
+          ctx.arc(x, y, r, 0, Math.PI * 2);
+          ctx.fill();
+        });
+      }
+    }
+
+    function renderGovCharts(c) {
+      Object.values(charts).forEach(ch => ch && ch.destroy());
+
+      charts.multiAxis = new Chart(document.getElementById("chart-multi-axis"), {
+        type: "line",
+        data: {
+          labels: MONTHS,
+          datasets: [
+            { label: "Turbidity (NTU)", data: c.turbidity12m, yAxisID: "y", borderColor: "#f59e0b", tension: 0.3 },
+            { label: "pH", data: c.ph12m, yAxisID: "y1", borderColor: "#38bdf8", tension: 0.3 }
+          ]
+        },
+        options: {
+          responsive: true,
+          scales: {
+            y: { type: "linear", position: "left", ticks: { color: "#cbd5e1" } },
+            y1: { type: "linear", position: "right", grid: { drawOnChartArea: false }, ticks: { color: "#7dd3fc" } },
+            x: { ticks: { color: "#94a3b8" } }
+          },
+          plugins: { legend: { labels: { color: "#e2e8f0" } } }
+        }
+      });
+
+      charts.multiSeries = new Chart(document.getElementById("chart-multi-series"), {
+        type: "line",
+        data: {
+          labels: MONTHS,
+          datasets: [
+            { label: "Urban Index", data: c.seriesA, borderColor: "#fb7185", tension: 0.3 },
+            { label: "Rural Index", data: c.seriesB, borderColor: "#34d399", tension: 0.3 }
+          ]
+        },
+        options: {
+          responsive: true,
+          scales: { x: { ticks: { color: "#94a3b8" } }, y: { ticks: { color: "#cbd5e1" } } },
+          plugins: { legend: { labels: { color: "#e2e8f0" } } }
+        }
+      });
+
+      const boxCanvas = document.getElementById("chart-boxplot");
+      if (window.Chart && Chart.controllers && Chart.controllers.boxplot) {
+        charts.boxplot = new Chart(boxCanvas, {
+          type: "boxplot",
+          data: {
+            labels: c.boxplot.labels,
+            datasets: [{ label: "Reading Spread", data: c.boxplot.data, backgroundColor: "rgba(56,189,248,0.35)", borderColor: "#38bdf8" }]
+          },
+          options: { responsive: true, plugins: { legend: { labels: { color: "#e2e8f0" } } } }
+        });
+      } else {
+        charts.boxplot = new Chart(boxCanvas, {
+          type: "bar",
+          data: {
+            labels: c.boxplot.labels,
+            datasets: [{ label: "Median (scaled)", data: c.boxplot.data.map(d => d[2]), backgroundColor: "#38bdf8" }]
+          },
+          options: { responsive: true, plugins: { legend: { labels: { color: "#e2e8f0" } } } }
+        });
+      }
+    }
+
+    function addSensorReading(e) {
+      e.preventDefault();
+      const fd = new FormData(e.target);
+      state.sensors.unshift({ parameter: fd.get("parameter"), value: Number(fd.get("value")), unit: fd.get("unit"), status: fd.get("status"), target: "Configured", trend: 0 });
+      e.target.reset(); saveState();
+    }
+    function addIncident(e) {
+      e.preventDefault();
+      const fd = new FormData(e.target);
+      state.incidents.unshift({ id: "INC-" + Math.floor(100 + Math.random()*900), location: fd.get("location"), parameter: fd.get("parameter"), reading: fd.get("reading"), threshold: "Policy", severity: fd.get("severity"), summary: fd.get("summary") });
+      e.target.reset(); saveState();
+    }
+    function addRequest(e) {
+      e.preventDefault();
+      const fd = new FormData(e.target);
+      state.requests.unshift({ id: "REQ-" + Math.floor(100 + Math.random()*900), household: fd.get("household"), location: fd.get("location"), distanceKm: 1.5, concern: fd.get("concern"), priority: fd.get("priority") });
+      e.target.reset(); saveState();
+    }
+    function resolveIncident(id) { state.incidents = state.incidents.filter(i => i.id !== id); saveState(); }
+    function resolveRequest(id) { state.requests = state.requests.filter(r => r.id !== id); saveState(); }
+    function recomputeRisk() {
+      const crit = state.incidents.filter(i => i.severity === "critical").length;
+      const elev = state.sensors.filter(s => s.status !== "normal").length;
+      state.prediction.riskPercent = Math.min(95, 14 + crit * 18 + elev * 10 + state.requests.length * 2);
+      state.prediction.riskLabel = state.prediction.riskPercent >= 75 ? "critical" : state.prediction.riskPercent >= 50 ? "high" : "moderate";
+      saveState();
+    }
+    function exportJSON() {
+      const blob = new Blob([JSON.stringify({ state, nationalFeeds: COUNTRIES }, null, 2)], { type: "application/json" });
+      downloadBlob(blob, "water-safety-command-center.json");
+    }
+    function exportCSV() {
+      const rows = [["id","location","parameter","reading","severity","summary"], ...state.incidents.map(i => [i.id,i.location,i.parameter,i.reading,i.severity,i.summary])];
+      const csv = rows.map(r => r.map(v => `"${String(v).replaceAll('"','""')}"`).join(",")).join("\n");
+      downloadBlob(new Blob([csv], { type: "text/csv" }), "water-incidents.csv");
+    }
+    function downloadBlob(blob, name) {
+      const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = name; a.click();
+    }
+    function resetAll() {
+      state = structuredClone(DEFAULT_STATE);
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      render();
+    }
+
+    render();
+  </script>
+</body>
+</html>
