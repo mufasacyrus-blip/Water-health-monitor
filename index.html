@@ -28,7 +28,8 @@
         <div class="inline-flex rounded-lg bg-slate-900 border border-slate-700 p-1 text-xs">
           <button id="tab-specialist" onclick="setPhase('specialist')" class="px-3 py-1.5 rounded-md font-medium bg-sky-600 text-white">Phase 1: Specialist</button>
           <button id="tab-government" onclick="setPhase('government')" class="px-3 py-1.5 rounded-md font-medium text-slate-300 hover:text-white">Phase 2: Government</button>
-        </div>
+        </div><input type="file" id="import-readings-input" accept=".json,application/json" onchange="importReadings(event)" class="hidden" />
+<button onclick="document.getElementById('import-readings-input').click()" class="px-3 py-2 rounded-lg bg-sky-600 hover:bg-sky-500 text-white font-medium text-xs">Import Readings</button>
         <button onclick="exportJSON()" class="px-3 py-2 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-700 text-xs">Export JSON</button>
         <button onclick="exportCSV()" class="px-3 py-2 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-700 text-xs">Export CSV</button>
         <button onclick="resetAll()" class="px-3 py-2 rounded-lg bg-rose-950/60 hover:bg-rose-900/60 border border-rose-800/60 text-rose-200 text-xs">Reset</button>
@@ -342,10 +343,12 @@
         householdsReporting: 148
       },
       sensors: [
-        { parameter: "pH Level", value: 7.2, unit: "pH", status: "normal", target: "6.5 - 8.5", trend: 0.1 },
-        { parameter: "Turbidity", value: 6.8, unit: "NTU", status: "elevated", target: "less than 5.0 NTU", trend: 1.9 },
-        { parameter: "Free Chlorine", value: 0.4, unit: "mg/L", status: "normal", target: "0.2 - 0.5 mg/L", trend: -0.1 },
-        { parameter: "E. coli", value: 0, unit: "CFU/100mL", status: "normal", target: "0 CFU/100mL", trend: 0 }
+        { parameter: "Dissolved Oxygen (DO)", value: 6.8, unit: "mg/L", status: "normal", target: "> 5.0 mg/L", trend: 0.2 },
+  { parameter: "pH", value: 7.2, unit: "pH", status: "normal", target: "6.5 - 8.5", trend: 0.1 },
+  { parameter: "TDS", value: 240, unit: "mg/L", status: "normal", target: "< 500 mg/L", trend: 5 },
+  { parameter: "Turbidity", value: 2.4, unit: "NTU", status: "normal", target: "< 5.0 NTU", trend: -0.3 },
+  { parameter: "Temperature", value: 21.5, unit: "°C", status: "normal", target: "15 - 25 °C", trend: 0.4 },
+  
       ],
       prediction: {
         riskPercent: 28, riskLabel: "moderate", disease: "Acute Watery Diarrhea",
